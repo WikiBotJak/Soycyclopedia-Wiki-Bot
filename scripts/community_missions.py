@@ -11,7 +11,7 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from html import escape, unescape
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -437,10 +437,6 @@ def wiki_timestamp(value):
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def literal(value):
-    return f"<nowiki>{escape(value, quote=False)}</nowiki>"
-
-
 def display_timestamp(value, *, seconds=False):
     date = f"{value:%B} {value.day}, {value.year}"
     time = value.strftime("%H:%M:%S" if seconds else "%H:%M")
@@ -448,17 +444,18 @@ def display_timestamp(value, *, seconds=False):
 
 
 def display_scope(value):
-    scope = []
-    for node in mwparserfromhell.parse(value).nodes:
-        target = str(node.title).strip().lstrip(":") if isinstance(node, mwparserfromhell.nodes.Wikilink) else ""
-        scope.append(f"[[:{target}]]" if target and plain_heading(target) else literal(str(node)))
-    return "".join(scope)
+    code = mwparserfromhell.parse(value)
+    for link in code.filter_wikilinks():
+        target = str(link.title).strip().lstrip(":")
+        if target and plain_heading(target):
+            link.title = f":{target}"
+    return str(code)
 
 
 def mission_line(mission):
-    title = f"[[{DISCUSSION}#{mission.section}|{literal(mission.title)}]]"
+    title = f"[[{DISCUSSION}#{mission.section}|{mission.title}]]"
     return (
-        f"'''{title}''' — {literal(mission.objective)}. "
+        f"'''{title}''' — {mission.objective}. "
         f"Scope: {display_scope(mission.scope)}."
     )
 
@@ -649,13 +646,16 @@ def update_article_markers(site, scheduled, now):
                and template_value(template,"poll_id").casefold() == mission.poll_id.casefold()
             ]
             if active:
-                task = literal(mission.objective)
+                task = mission.objective
                 if notices:
                     notice = notices.pop(0)
-                    if template_value(notice, "task") != mission.objective:
+                    if not notice.has("task") or str(notice.get("task").value) != task:
                         notice.add("task", task)
                 else:
-                    new = f"{{{{{ARTICLE_TEMPLATE}|poll_id={mission.poll_id}|task={task}}}}}\n{new}"
+                    notice = mwparserfromhell.nodes.Template(ARTICLE_TEMPLATE)
+                    notice.add("poll_id", mission.poll_id)
+                    notice.add("task", task)
+                    new = f"{notice}\n{new}"
                     continue
 
             for template in notices:
