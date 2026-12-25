@@ -44,7 +44,7 @@ def update_newest_articles(site):
         <div style="display: inline-block; text-align: left;">
     {{{{Post|'''{joined_links}'''
 
-    |Soot|Sun 20 Sep 2020 16:41:15|soy|1|700}}}}
+    |Soot|Sun 20 Sep 2020 16:41:15|soy|1|700|edit=1}}}}
         </div>
     </div>"""
 
